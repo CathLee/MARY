@@ -71,7 +71,7 @@ class VideoEditor:
             "-t", str(duration),          # Duration
             "-vn",                        # No video
             "-acodec", "pcm_s16le",       # WAV PCM format
-            "-ar", "16000",               # 16kHz sample rate (optimal for TTS)
+            "-ar", "24000",               # 24kHz sample rate (Qwen3-TTS 要求 ≥24kHz)
             "-ac", "1",                   # Mono channel
             output_path,
         ]
