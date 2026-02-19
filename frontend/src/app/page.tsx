@@ -333,7 +333,7 @@ export default function DubbingStudioPage() {
               {/* Tips */}
               <div className="rounded-lg bg-secondary/50 px-4 py-3 text-xs text-muted-foreground space-y-1">
                 <p className="font-medium text-foreground">使用提示：</p>
-                <p>1. 在时间轴上选择角色说话的 1-5 秒片段作为音色样本</p>
+                <p>1. 在时间轴上选择角色说话的 1-30 秒片段作为音色样本</p>
                 <p>2. 输入你想让角色说的新台词</p>
                 <p>3. 点击「立即生成」，系统将克隆音色并合成新视频</p>
                 <p>4. Qwen3-TTS 即时克隆，无需漫长训练</p>

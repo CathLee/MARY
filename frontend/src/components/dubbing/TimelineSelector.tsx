@@ -23,9 +23,9 @@ export function TimelineSelector({
     (vals: number[]) => {
       const start = vals[0];
       let end = vals[1];
-      // Clamp to max 5 seconds for voice cloning sample
-      if (end - start > 5) {
-        end = start + 5;
+      // Clamp to max 30 seconds for voice cloning sample
+      if (end - start > 30) {
+        end = start + 30;
       }
       if (end - start < 1) {
         end = start + 1;
@@ -43,7 +43,7 @@ export function TimelineSelector({
           <span>选择 {label} 说话片段</span>
         </div>
         <span className="text-xs text-muted-foreground">
-          建议 1-5 秒（用于音色克隆）
+          建议 1-30 秒（用于音色克隆）
         </span>
       </div>
 
