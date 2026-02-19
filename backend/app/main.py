@@ -3,6 +3,7 @@
 import os
 import uuid
 from contextlib import asynccontextmanager
+from typing import Dict, Optional
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +22,7 @@ UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "..", "outputs")
 
 # In-memory task store (production: use Redis/DB)
-tasks: dict[str, dict] = {}
+tasks: Dict[str, dict] = {}
 
 
 @asynccontextmanager
@@ -33,7 +34,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AI 视频配音秀",
-    description="基于通义千问 CosyVoice 的 AI 视频配音 API",
+    description="基于 Qwen3-TTS 的 AI 视频配音 API",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -79,7 +80,7 @@ class TaskStatusResponse(BaseModel):
     stage: str
     progress: int
     message: str
-    outputUrl: str | None = None
+    outputUrl: Optional[str] = None
 
 
 # ---------- API Endpoints ----------

@@ -1,24 +1,25 @@
-"""通义千问 Qwen3-TTS 语音服务 - 语音克隆与合成"""
+"""Qwen3-TTS 语音服务 - 语音克隆与合成
+
+基于阿里云百炼平台 Qwen3-TTS 模型，通过 HTTP REST API 调用。
+API 文档: https://help.aliyun.com/zh/model-studio/qwen-tts
+"""
 
 import base64
 import os
 import pathlib
+import uuid
 from pathlib import Path
 
 import requests
 
-# 阿里云百炼平台 API 基础地址
-DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com"
+# 阿里云百炼平台 API 端点
+BAILIAN_API_BASE = "https://dashscope.aliyuncs.com/api/v1"
 
-# 声音复刻 API 端点
-VOICE_ENROLLMENT_URL = (
-    f"{DASHSCOPE_BASE_URL}/api/v1/services/audio/tts/customization"
-)
+# 声音复刻（注册音色）端点
+VOICE_ENROLLMENT_URL = f"{BAILIAN_API_BASE}/services/audio/tts/customization"
 
-# Qwen-TTS 语音合成 API 端点 (OpenAI 兼容模式)
-TTS_SYNTHESIS_URL = (
-    f"{DASHSCOPE_BASE_URL}/compatible-mode/v1/audio/speech"
-)
+# Qwen-TTS 语音合成端点
+TTS_GENERATION_URL = f"{BAILIAN_API_BASE}/services/aigc/multimodal-generation/generation"
 
 
 class QwenTTSService:
@@ -29,17 +30,19 @@ class QwenTTSService:
     - 上传 10-20 秒的参考音频样本
     - 通过 REST API 注册自定义音色
     - 使用克隆后的音色合成目标文本
+
+    API Key 从环境变量 QWEN_API_KEY 读取。
     """
 
     # 声音复刻专用模型（复刻和合成必须使用同一模型）
-    VOICE_CLONE_MODEL = "qwen3-tts-vc-2026-01-15"
+    VOICE_CLONE_MODEL = "qwen3-tts-vc-2026-01-22"
     # 通用 TTS 模型（预置音色）
     SIMPLE_TTS_MODEL = "qwen3-tts-flash"
     # 声音注册固定模型名
     ENROLLMENT_MODEL = "qwen-voice-enrollment"
 
     def __init__(self):
-        self.api_key = os.getenv("DASHSCOPE_API_KEY", "")
+        self.api_key = os.getenv("QWEN_API_KEY", "")
 
     def _headers(self) -> dict:
         return {
@@ -66,7 +69,7 @@ class QwenTTSService:
         """
         if not self.api_key:
             raise RuntimeError(
-                "未配置 DASHSCOPE_API_KEY，请在 .env 文件中设置"
+                "未配置 QWEN_API_KEY，请在 .env 文件中设置"
             )
 
         if not os.path.exists(sample_audio_path):
@@ -94,15 +97,16 @@ class QwenTTSService:
         使用参考音频在 Qwen3-TTS 中注册（克隆）音色。
 
         通过 REST API 上传 Base64 编码的音频数据，
-        返回可用于后续合成的 voice_id。
+        返回可用于后续合成的 voice 参数。
+
+        参考文档: https://help.aliyun.com/zh/model-studio/qwen-tts-voice-cloning
 
         Args:
             sample_audio_path: 参考音频路径
 
         Returns:
-            注册后的 voice_id
+            注册后的 voice 参数值
         """
-        # 读取音频文件并编码为 Base64
         file_path = pathlib.Path(sample_audio_path)
         base64_str = base64.b64encode(file_path.read_bytes()).decode()
 
@@ -117,11 +121,15 @@ class QwenTTSService:
         mime_type = mime_map.get(ext, "audio/wav")
         data_uri = f"data:{mime_type};base64,{base64_str}"
 
+        # preferred_name 是必填参数，使用随机名称
+        preferred_name = f"voice_{uuid.uuid4().hex[:8]}"
+
         payload = {
             "model": self.ENROLLMENT_MODEL,
             "input": {
                 "action": "create",
                 "target_model": self.VOICE_CLONE_MODEL,
+                "preferred_name": preferred_name,
                 "audio": {"data": data_uri},
             },
         }
@@ -141,30 +149,36 @@ class QwenTTSService:
         result = resp.json()
         voice_id = result.get("output", {}).get("voice", "")
         if not voice_id:
-            raise RuntimeError(f"声音复刻未返回有效 voice_id: {result}")
+            raise RuntimeError(f"声音复刻未返回有效 voice: {result}")
 
         return voice_id
 
     def _synthesize(self, text: str, voice: str, model: str) -> bytes:
         """
-        调用 Qwen-TTS OpenAI 兼容接口合成语音。
+        调用 Qwen-TTS HTTP REST API 合成语音（非流式）。
+
+        参考文档: https://help.aliyun.com/zh/model-studio/qwen-tts
+
+        POST /api/v1/services/aigc/multimodal-generation/generation
 
         Args:
-            text: 要合成的文本
-            voice: 音色 ID（克隆音色或预置音色名）
+            text: 要合成的文本（最长 600 字符）
+            voice: 音色标识（克隆音色 ID 或预置音色名如 Cherry）
             model: TTS 模型名称
 
         Returns:
-            音频数据 bytes
+            音频数据 bytes (WAV 格式)
         """
         payload = {
             "model": model,
-            "input": text,
-            "voice": voice,
+            "input": {
+                "text": text,
+                "voice": voice,
+            },
         }
 
         resp = requests.post(
-            TTS_SYNTHESIS_URL,
+            TTS_GENERATION_URL,
             json=payload,
             headers=self._headers(),
             timeout=120,
@@ -175,25 +189,28 @@ class QwenTTSService:
                 f"语音合成失败 (HTTP {resp.status_code}): {resp.text}"
             )
 
-        # OpenAI 兼容接口直接返回音频二进制数据
-        if resp.headers.get("content-type", "").startswith("audio/"):
-            return resp.content
+        result = resp.json()
 
-        # 如果返回 JSON（包含音频 URL），则下载音频
-        try:
-            result = resp.json()
-            audio_url = (
-                result.get("output", {}).get("audio", {}).get("url", "")
-                or result.get("url", "")
-            )
-            if audio_url:
-                audio_resp = requests.get(audio_url, timeout=60)
-                audio_resp.raise_for_status()
-                return audio_resp.content
-        except (ValueError, KeyError):
-            pass
+        # 非流式返回：response.output.audio.url 包含 24 小时有效的音频下载链接
+        output = result.get("output", {})
+        audio_info = output.get("audio", {})
 
-        raise RuntimeError("语音合成返回空数据，请检查 API 配置")
+        # 尝试音频 URL（官方文档标准返回格式）
+        audio_url = audio_info.get("url", "")
+        if audio_url:
+            audio_resp = requests.get(audio_url, timeout=60)
+            audio_resp.raise_for_status()
+            return audio_resp.content
+
+        # 备用：base64 编码的音频数据
+        audio_data_b64 = audio_info.get("data", "")
+        if audio_data_b64:
+            # 移除可能的 data URI 前缀
+            if "," in audio_data_b64:
+                audio_data_b64 = audio_data_b64.split(",", 1)[1]
+            return base64.b64decode(audio_data_b64)
+
+        raise RuntimeError(f"语音合成返回空数据: {result}")
 
     def synthesize_simple(self, text: str, voice: str = "Cherry") -> bytes:
         """

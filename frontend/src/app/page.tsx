@@ -160,7 +160,7 @@ export default function DubbingStudioPage() {
             <Mic2 className="h-5 w-5 text-primary" />
             <h1 className="text-lg font-bold">AI 视频配音秀</h1>
             <span className="rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-medium text-primary">
-              CosyVoice
+              Qwen3-TTS
             </span>
           </div>
           {videoUrl && (
@@ -336,7 +336,7 @@ export default function DubbingStudioPage() {
                 <p>1. 在时间轴上选择角色说话的 1-5 秒片段作为音色样本</p>
                 <p>2. 输入你想让角色说的新台词</p>
                 <p>3. 点击「立即生成」，系统将克隆音色并合成新视频</p>
-                <p>4. CosyVoice 即时克隆，无需漫长训练</p>
+                <p>4. Qwen3-TTS 即时克隆，无需漫长训练</p>
               </div>
             </div>
           </div>
